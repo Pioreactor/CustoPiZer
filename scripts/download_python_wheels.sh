@@ -41,7 +41,10 @@ retry_download_wheels() {
   download_wheels "$platform_label" "$@"
 }
 
-retry_download_wheels "32-bit armhf" --platform linux_armv7l
+# The armhf PyYAML wheel omits LibYAML. Stage its source and pin the full set
+# of build dependencies for the offline image build (downloads use --no-deps).
+retry_download_wheels "32-bit armhf" --platform linux_armv7l --no-binary PyYAML \
+  Cython==3.3.2 setuptools==84.2.1 wheel==0.48.0 packaging==26.4
 
 if [ "${DOWNLOAD_64_BIT_WHEELS:-1}" = "1" ]; then
   if retry_download_wheels "64-bit arm64" \

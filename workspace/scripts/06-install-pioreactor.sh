@@ -125,11 +125,16 @@ sudo -u pioreactor "$PIO_VENV/bin/pip" install pillow==12.0.0 \
   --no-index \
   --find-links /files/wheels \
   --only-binary pillow
-# https://github.com/yaml/pyyaml/issues/445
-sudo -u pioreactor "$PIO_VENV/bin/pip" install pyyaml==6.0.2 \
-  --no-index \
-  --find-links /files/wheels \
-  --only-binary PyYAML
+if [ "$(dpkg --print-architecture)" = armhf ]; then
+    # Keep the shared library when 99-finish.sh removes libyaml-dev.
+    sudo apt-mark manual libyaml-0-2
+    sudo -u pioreactor env PYYAML_FORCE_LIBYAML=1 "$PIO_VENV/bin/pip" install \
+      --no-index --find-links /files/wheels --no-cache-dir /files/wheels/pyyaml-6.0.2.tar.gz
+    sudo -u pioreactor "$PIO_VENV/bin/python" -c 'from yaml import CSafeLoader'
+else
+    sudo -u pioreactor "$PIO_VENV/bin/pip" install pyyaml==6.0.2 \
+      --no-index --find-links /files/wheels --only-binary PyYAML
+fi
 sudo -u pioreactor "$PIO_VENV/bin/pip" install numpy==2.3.2 \
   --no-index \
   --find-links /files/wheels \
