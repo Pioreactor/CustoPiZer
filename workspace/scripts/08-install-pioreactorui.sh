@@ -22,7 +22,7 @@ PIO_VENV=/opt/pioreactor/venv
 mkdir -p /var/www
 
 # install lighttpd and set up mods
-apt-get install -y lighttpd lighttpd-mod-openssl openssl
+apt-get install -y lighttpd lighttpd-mod-openssl lighttpd-modules-lua openssl
 
 # install our own lighttpd service (enablement handled by pioreactor.target)
 sudo cp /files/system/systemd/lighttpd.service $SYSTEMD_DIR

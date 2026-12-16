@@ -38,3 +38,6 @@ if [ "$LEADER" != "1" ]; then
     # the Debian package enables mosquitto.service on install; workers don't run a broker.
     sudo systemctl disable mosquitto.service
 fi
+
+# Secure the listener even when the local broker is initially disabled.
+bash /files/bash/install-browser-mqtt.sh
