@@ -10,7 +10,7 @@ source /common.sh
 install_cleanup_trap
 
 
-# mosquitto is installed and configured on all images, but only leaders run the broker.
+# All images use the same Mosquitto configuration.
 sudo apt-get install -y mosquitto mosquitto-clients
 
 # create auth file
@@ -35,8 +35,13 @@ grep -qxF 'password_file /etc/mosquitto/pw.txt'  /etc/mosquitto/mosquitto.conf |
 
 
 if [ "$LEADER" != "1" ]; then
-    # the Debian package enables mosquitto.service on install; workers don't run a broker.
+    # The worker target starts the broker when this unit opts in.
     sudo systemctl disable mosquitto.service
+fi
+
+# Both images can lead, so both get the same broker and writer start conditions as a release update.
+if sudo -u pioreactor /opt/pioreactor/venv/bin/python -c 'import pioreactor.local_bridge'; then
+    bash /files/bash/install-local-mqtt-bridge.sh
 fi
 
 # Secure the listener even when the local broker is initially disabled.
