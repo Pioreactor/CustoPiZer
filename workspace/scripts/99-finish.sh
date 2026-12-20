@@ -43,6 +43,14 @@ purge_installed_packages_matching_patterns() {
     fi
 }
 
+# Both purge and autoremove trigger a rebuild for every kernel. Defer them
+# until the final package set is installed, then restore the image's policy.
+initramfs_conf=/etc/initramfs-tools/update-initramfs.conf
+saved_conf=$(mktemp "$initramfs_conf.XXXXXX")
+cp -p "$initramfs_conf" "$saved_conf"
+trap 'mv "$saved_conf" "$initramfs_conf"' EXIT
+printf '\nupdate_initramfs=no\n' >> "$initramfs_conf"
+
 if [ "$HEADLESS" == "1" ]; then
     purge_installed_packages \
         7zip \
@@ -82,6 +90,10 @@ purge_installed_packages rpi-eeprom
 purge_installed_packages_matching_patterns '^linux-headers-' '^linux-kbuild-.*rpt'
 sudo apt-get autoremove --purge -y
 sudo apt-get clean
+
+mv "$saved_conf" "$initramfs_conf"
+trap - EXIT
+sudo update-initramfs -u -k all
 
 
 USERNAME=pioreactor

@@ -22,7 +22,8 @@ PIO_VENV=/opt/pioreactor/venv
 mkdir -p /var/www
 
 # install lighttpd and set up mods
-apt-get install -y lighttpd lighttpd-mod-openssl lighttpd-modules-lua openssl
+# avahi-browse discovers workers, and ufw supports larger networks.
+apt-get install -y lighttpd lighttpd-mod-openssl lighttpd-modules-lua openssl avahi-utils ufw
 
 # install our own lighttpd service (enablement handled by pioreactor.target)
 sudo cp /files/system/systemd/lighttpd.service $SYSTEMD_DIR
@@ -50,12 +51,6 @@ if [ "$LEADER" != "1" ]; then
     lighttpd-enable-mod api-only
 fi
 
-
-# avahi-browse finds workers on the network (_pio-worker._tcp)
-sudo apt-get install -y avahi-utils
-
-# install ufw since this is pretty commonly needed in larger networks
-sudo apt-get install -y ufw
 
 # quick tool sanity
 "$PIO_VENV/bin/flask" --help || true

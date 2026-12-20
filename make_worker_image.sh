@@ -14,6 +14,7 @@ OUTPUT=pioreactor_worker.img.zip
 rm -f workspace/$OUTPUT
 
 docker run --rm --privileged \
+    -e PYYAML_WHEEL_MODE \
     -e PIO_VERSION="$PIO_VERSION" \
     -e CUSTOPIZER_GIT_COMMIT="$GIT_COMMIT" \
     -e WORKER=1 \

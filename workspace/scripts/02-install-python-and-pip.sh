@@ -10,9 +10,8 @@ source /common.sh
 install_cleanup_trap
 
 
-apt-get install -y python3-pip
-apt-get install -y python3-dev # needed to build CLoader in pyyaml
-apt-get install -y python3-venv
+# python3-dev is needed to build PyYAML's CLoader.
+apt-get install -y python3-pip python3-dev python3-venv
 
 
 # these live in /root/.config/pip/pip.conf

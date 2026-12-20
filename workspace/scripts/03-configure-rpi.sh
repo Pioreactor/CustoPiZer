@@ -117,7 +117,7 @@ echo "force_turbo=1" | sudo tee -a /boot/firmware/config.txt
 enable_auto_initramfs_boot
 set_initramfs_runsize_on_kernel_cmdline
 install_initramfs_tools_if_missing
-sudo update-initramfs -u -k all
+# 99-finish.sh rebuilds all initramfs images after package cleanup.
 
 
 # disable services that slow down boot

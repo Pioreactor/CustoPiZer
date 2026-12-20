@@ -22,11 +22,6 @@ ensure_dot_pioreactor_tree_group_is_www_data() {
     fi
 }
 
-sudo apt-get install -y git
-# Ensure setfacl is available for cache directory ACLs applied at boot
-sudo apt-get install -y acl
-
-
 sudo -u $USERNAME mkdir -p $DOT_PIOREACTOR
 sudo -u $USERNAME mkdir -p $DOT_PIOREACTOR/storage
 sudo -u $USERNAME mkdir -p $DOT_PIOREACTOR/models
@@ -97,7 +92,11 @@ fi
 # /run/pioreactor/exports is created at boot via systemd-tmpfiles.
 
 # Install system packages before Python packages that link against them.
+# acl provides setfacl for cache directory ACLs applied at boot.
 sudo apt-get install -y \
+    git \
+    acl \
+    sshpass \
     libjpeg-dev \
     zlib1g-dev \
     swig \
@@ -116,29 +115,38 @@ sudo apt-get install -y \
     libjpeg62-turbo \
     libxcb1
 
-sudo apt-get install -y sshpass
-
 sudo -u pioreactor "$PIO_VENV/bin/pip" install -U setuptools wheel
 
 # Install platform-specific wheels from the image build inputs.
-sudo -u pioreactor "$PIO_VENV/bin/pip" install pillow==12.0.0 \
+sudo -u pioreactor "$PIO_VENV/bin/pip" install pillow==12.0.0 numpy==2.3.2 \
   --no-index \
   --find-links /files/wheels \
-  --only-binary pillow
+  --only-binary=:all:
 if [ "$(dpkg --print-architecture)" = armhf ]; then
     # Keep the shared library when 99-finish.sh removes libyaml-dev.
     sudo apt-mark manual libyaml-0-2
+    pyyaml=/files/wheels/pyyaml-6.0.2.tar.gz
+    wheel="pyyaml-6.0.2-cp313-cp313-linux_armv7l.whl"
+    case "${PYYAML_WHEEL_MODE:-}" in
+        export)
+            # CustoPiZer copies /export to the workspace and removes it from the image.
+            install -d -o pioreactor /export/pyyaml
+            sudo -u pioreactor env PYYAML_FORCE_LIBYAML=1 "$PIO_VENV/bin/pip" wheel \
+                --no-index --find-links /files/wheels --no-cache-dir --no-deps \
+                --wheel-dir /export/pyyaml "$pyyaml"
+            pyyaml=/export/pyyaml/$wheel
+            ;;
+        reuse)
+            pyyaml=/files/wheels/nightly/$wheel
+            ;;
+    esac
     sudo -u pioreactor env PYYAML_FORCE_LIBYAML=1 "$PIO_VENV/bin/pip" install \
-      --no-index --find-links /files/wheels --no-cache-dir /files/wheels/pyyaml-6.0.2.tar.gz
+      --no-index --find-links /files/wheels --no-cache-dir "$pyyaml"
     sudo -u pioreactor "$PIO_VENV/bin/python" -c 'from yaml import CSafeLoader'
 else
     sudo -u pioreactor "$PIO_VENV/bin/pip" install pyyaml==6.0.2 \
       --no-index --find-links /files/wheels --only-binary PyYAML
 fi
-sudo -u pioreactor "$PIO_VENV/bin/pip" install numpy==2.3.2 \
-  --no-index \
-  --find-links /files/wheels \
-  --only-binary numpy
 
 # Install the GPIO compatibility layer before Pioreactor.
 sudo -u pioreactor "$PIO_VENV/bin/pip" install lgpio==0.2.2.0 \

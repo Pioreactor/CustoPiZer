@@ -1,7 +1,7 @@
 name: "CustoPiZe"
 
 permissions:
-  contents: write
+  contents: read
 
 on:
   repository_dispatch:
@@ -18,231 +18,151 @@ on:
         type: boolean
         default: false
 
+env:
+  PIOREACTOR_VERSION: ${{ github.event.client_payload.version || inputs.pioreactor_version }}
+
 jobs:
   build:
-    name: "Build"
+    name: Build ${{ matrix.role }}
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - role: leader_worker
+            worker: 1
+          - role: leader
+            worker: 0
+    env:
+      IMAGE: pioreactor_${{ matrix.role }}
     steps:
+      - uses: actions/checkout@v7
 
-    - name: "⬇ Checkout"
-      uses: actions/checkout@v4
-      with:
-        ref: pioreactor
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
 
-    - name: "🔎 Determine Pioreactor version"
-      run: |
-        if [[ "${{ github.event_name }}" = "repository_dispatch" && "${{ github.event.action }}" = "pioreactor_release" ]]; then
-          PIOREACTOR_VERSION="${{ github.event.client_payload.version }}"
-          echo "Version from repository dispatch: $PIOREACTOR_VERSION"
-        else
-          PIOREACTOR_VERSION="${{ github.event.inputs.pioreactor_version }}"
-          echo "Version from workflow dispatch: $PIOREACTOR_VERSION"
-        fi
-        echo "PIOREACTOR_VERSION=$PIOREACTOR_VERSION" >> $GITHUB_ENV
-    - name: "⬇ Checkout Pioreactor assets"
-      uses: actions/checkout@v4
-      with:
-        repository: Pioreactor/pioreactor
-        ref: ${{ env.PIOREACTOR_VERSION }}
-        path: pioreactor-source
-    - name: "🔁 Sync Pioreactor assets"
-      run: bash scripts/sync_pioreactor_assets.sh "${{ github.workspace }}/pioreactor-source"
-    - name: "⬇ Download Python wheels"
-      run: bash scripts/download_python_wheels.sh
-    - name: "⬇ Download RPi image"
-      id: download_rpi_image
-      run: |
-        mkdir -p build
-        cd build
-        wget https://downloads.raspberrypi.com/raspios_lite_armhf/images/raspios_lite_armhf-2026-12-05/2026-12-05-raspios-trixie-armhf-lite.img.xz -q -O input.img.xz
-        unxz -f input.img.xz
-    - name: "📝 Prepare release"
-      run: |
-        now=$(date +"%Y%m%d%H%M%S")
-        published_at=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
-        RELEASE_NAME="Pioreactor ${{ env.PIOREACTOR_VERSION }} (build $now)"
-        echo "RELEASE_NAME=$RELEASE_NAME" >> $GITHUB_ENV
-        RELEASE_TAG="${{ env.PIOREACTOR_VERSION }}"
-        echo "RELEASE_TAG=$RELEASE_TAG" >> $GITHUB_ENV
-        echo "RELEASE_PUBLISHED_AT=$published_at" >> $GITHUB_ENV
-        
-        # release body
-        cat <<EOF > ./build/release.md
-  
-          * Pioreactor ${{ env.PIOREACTOR_VERSION }}
+      - name: Checkout Pioreactor assets
+        uses: actions/checkout@v7
+        with:
+          repository: Pioreactor/pioreactor
+          ref: ${{ env.PIOREACTOR_VERSION }}
+          path: pioreactor-source
 
-        Created with [CustoPiZer](https://github.com/Pioreactor/CustoPiZer)
+      - name: Sync Pioreactor assets
+        run: bash scripts/sync_pioreactor_assets.sh pioreactor-source
 
-        <!-- mark:untested -->
-        EOF
+      - name: Download ARMHF Python wheels
+        env:
+          DOWNLOAD_64_BIT_WHEELS: "0"
+        run: bash scripts/download_python_wheels.sh
 
+      - name: Download Raspberry Pi OS Lite
+        run: |
+          mkdir -p build
+          cd build
+          wget https://downloads.raspberrypi.com/raspios_lite_armhf/images/raspios_lite_armhf-2026-12-05/2026-12-05-raspios-trixie-armhf-lite.img.xz -q -O input.img.xz
+          unxz -f input.img.xz
 
+      - name: Run CustoPiZer
+        uses: ./
+        with:
+          workspace: ${{ github.workspace }}/build
+          scripts: ${{ github.workspace }}/workspace/scripts
+          config: ${{ github.workspace }}/config.local
+          environment: '{ "PIO_VERSION": "${{ env.PIOREACTOR_VERSION }}", "LEADER": 1, "WORKER": ${{ matrix.worker }}, "HEADLESS": 1, "CUSTOPIZER_GIT_COMMIT": "${{ github.sha }}" }'
+          custopizer: "1.5.0"
 
-    - name: "🏗 Run CustoPiZer LW"
-      uses: Pioreactor/CustoPiZer@pioreactor
-      with:
-        workspace: "${{ github.workspace }}/build"
-        scripts:  "${{ github.workspace }}/workspace/scripts"
-        config: "${{ github.workspace }}/config.local"
-        environment: '{ "PIO_VERSION": "${{ env.PIOREACTOR_VERSION }}", "LEADER": 1, "WORKER": 1, "HEADLESS": 1, "CUSTOPIZER_GIT_COMMIT": "${{ github.sha }}"}'
-        custopizer: "1.5.0"
-    
-    - name: "✏ Rename image LW"
-      run: |
-        IMAGE_LEADER_WORKER="pioreactor_leader_worker.img"
-        echo "IMAGE_LEADER_WORKER=$IMAGE_LEADER_WORKER" >> $GITHUB_ENV
-        cd build
-        mv output.img $IMAGE_LEADER_WORKER
+      - name: Rename image
+        run: mv build/output.img "build/$IMAGE.img"
 
-    - name: "📦 Package the image LW"
-      id: package-image-lw
-      uses: OctoPrint/actions/package-rpi-image@main
-      with:
-        image_path: "build/${{ env.IMAGE_LEADER_WORKER }}"
+      - name: Package image
+        id: package
+        uses: OctoPrint/actions/package-rpi-image@main
+        with:
+          image_path: build/${{ env.IMAGE }}.img
 
-    - name: 📨 Export zip name to env LW
-      run: |
-        IMAGE_LEADER_WORKER_URL=https://github.com/Pioreactor/CustoPiZer/releases/download/${{ env.RELEASE_TAG }}/${{ steps.package-image-lw.outputs.zip_name }}
-        echo "IMAGE_LEADER_WORKER_ZIP=${{ steps.package-image-lw.outputs.zip_name }}" >> $GITHUB_ENV
-        echo "IMAGE_LEADER_WORKER_SIZE=${{ steps.package-image-lw.outputs.image_size }}" >> $GITHUB_ENV
-        echo "IMAGE_LEADER_WORKER_URL=$IMAGE_LEADER_WORKER_URL" >> $GITHUB_ENV
-        echo "Link to leader-worker image: $IMAGE_LEADER_WORKER_URL" >> $GITHUB_STEP_SUMMARY
-        echo "Leader-worker image size (bytes): ${{ steps.package-image-lw.outputs.image_size }}" >> $GITHUB_STEP_SUMMARY
+      - name: Report image size
+        run: echo "$IMAGE.img size (bytes) ${{ steps.package.outputs.image_size }}" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Stage image for release
+        if: github.event_name == 'repository_dispatch' || inputs.publish_release
+        uses: actions/upload-artifact@v7
+        with:
+          name: image-${{ matrix.role }}
+          path: |
+            build/${{ env.IMAGE }}.zip
+            build/${{ env.IMAGE }}.img.md5
+            build/${{ env.IMAGE }}.img.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+          overwrite: true
 
-    - name: "🏗 Run CustoPiZer L"
-      uses: Pioreactor/CustoPiZer@pioreactor
-      with:
-        workspace: "${{ github.workspace }}/build"
-        scripts:  "${{ github.workspace }}/workspace/scripts"
-        config: "${{ github.workspace }}/config.local"
-        environment: '{ "PIO_VERSION": "${{ env.PIOREACTOR_VERSION }}", "LEADER": 1, "WORKER": 0, "HEADLESS": 1, "CUSTOPIZER_GIT_COMMIT": "${{ github.sha }}"}'
-        custopizer: "1.5.0"
+  release:
+    name: Publish images
+    needs: build
+    if: github.event_name == 'repository_dispatch' || inputs.publish_release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: pioreactor
 
-    - name: "✏ Rename image L"
-      run: |
-        IMAGE_LEADER="pioreactor_leader.img"
-        echo "IMAGE_LEADER=$IMAGE_LEADER" >> $GITHUB_ENV
-        cd build
-        mv output.img $IMAGE_LEADER
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
 
-    - name: "📦 Package the image L"
-      id: package-image-l
-      uses: OctoPrint/actions/package-rpi-image@main
-      with:
-        image_path: "build/${{ env.IMAGE_LEADER }}"
+      - name: Collect both images
+        uses: actions/download-artifact@v8
+        with:
+          pattern: image-*
+          merge-multiple: true
+          path: build
 
-    - name: 📨 Export zip name to env L
-      run: |
-        IMAGE_LEADER_URL=https://github.com/Pioreactor/CustoPiZer/releases/download/${{ env.RELEASE_TAG }}/${{ steps.package-image-l.outputs.zip_name }}
-        echo "IMAGE_LEADER_ZIP=${{ steps.package-image-l.outputs.zip_name }}" >> $GITHUB_ENV
-        echo "IMAGE_LEADER_SIZE=${{ steps.package-image-l.outputs.image_size }}" >> $GITHUB_ENV
-        echo "IMAGE_LEADER_URL=$IMAGE_LEADER_URL" >> $GITHUB_ENV
-        echo "Link to leader image: $IMAGE_LEADER_URL" >> $GITHUB_STEP_SUMMARY
-        echo "Leader image size (bytes): ${{ steps.package-image-l.outputs.image_size }}" >> $GITHUB_STEP_SUMMARY
+      - name: Prepare release
+        run: |
+          echo "RELEASE_NAME=Pioreactor $PIOREACTOR_VERSION (build $(date -u +%Y%m%d%H%M%S))" >> "$GITHUB_ENV"
+          echo "RELEASE_PUBLISHED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+          cat <<EOF > build/release.md
 
+            * Pioreactor $PIOREACTOR_VERSION
 
+          Created with [CustoPiZer](https://github.com/Pioreactor/CustoPiZer)
 
-    - name: "📝 Write image size metadata"
-      run: |
-        cat > build/image-sizes.json <<EOF
-        {
-          "leader_worker": {
-            "zip": "${{ env.IMAGE_LEADER_WORKER_ZIP }}",
-            "size_bytes": ${{ env.IMAGE_LEADER_WORKER_SIZE }}
-          },
-          "leader": {
-            "zip": "${{ env.IMAGE_LEADER_ZIP }}",
-            "size_bytes": ${{ env.IMAGE_LEADER_SIZE }}
-          }
-        }
-        EOF
+          <!-- mark:untested -->
+          EOF
 
+      - name: Write image sizes and release manifest
+        run: python3 scripts/write_release_metadata.py
 
-    - name: "🔖 Create release & attach assets"
-      uses: softprops/action-gh-release@v1
-      if: github.event_name == 'repository_dispatch' || github.event.inputs.publish_release == 'true'
-      with:
-        name: "${{ env.RELEASE_NAME }}"
-        tag_name: "${{ env.RELEASE_TAG }}"
-        body_path: "build/release.md"
-        prerelease: ${{ contains(env.PIOREACTOR_VERSION, 'rc') }}
-        fail_on_unmatched_files: true
-        files: |
-          build/${{ env.IMAGE_LEADER_WORKER_ZIP }}
-          build/${{ env.IMAGE_LEADER_WORKER }}.md5
-          build/${{ env.IMAGE_LEADER_WORKER }}.sha256
-          build/${{ env.IMAGE_LEADER_ZIP }}
-          build/${{ env.IMAGE_LEADER }}.md5
-          build/${{ env.IMAGE_LEADER }}.sha256
-          build/image-sizes.json
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Create release and attach assets
+        uses: softprops/action-gh-release@v3.1.0
+        with:
+          name: ${{ env.RELEASE_NAME }}
+          tag_name: ${{ env.PIOREACTOR_VERSION }}
+          body_path: build/release.md
+          prerelease: ${{ contains(env.PIOREACTOR_VERSION, 'rc') }}
+          fail_on_unmatched_files: true
+          files: |
+            build/pioreactor_leader_worker.zip
+            build/pioreactor_leader_worker.img.md5
+            build/pioreactor_leader_worker.img.sha256
+            build/pioreactor_leader.zip
+            build/pioreactor_leader.img.md5
+            build/pioreactor_leader.img.sha256
+            build/image-sizes.json
 
-    - name: "📝 Write release manifest"
-      if: github.event_name == 'repository_dispatch' || github.event.inputs.publish_release == 'true'
-      env:
-        RELEASE_NAME: ${{ env.RELEASE_NAME }}
-        RELEASE_PUBLISHED_AT: ${{ env.RELEASE_PUBLISHED_AT }}
-        RELEASE_TAG: ${{ env.RELEASE_TAG }}
-        IMAGE_LEADER: ${{ env.IMAGE_LEADER }}
-        IMAGE_LEADER_SIZE: ${{ env.IMAGE_LEADER_SIZE }}
-        IMAGE_LEADER_ZIP: ${{ env.IMAGE_LEADER_ZIP }}
-        IMAGE_LEADER_WORKER: ${{ env.IMAGE_LEADER_WORKER }}
-        IMAGE_LEADER_WORKER_SIZE: ${{ env.IMAGE_LEADER_WORKER_SIZE }}
-        IMAGE_LEADER_WORKER_ZIP: ${{ env.IMAGE_LEADER_WORKER_ZIP }}
-      run: |
-        python3 - <<'PY'
-        import json
-        import os
-        from pathlib import Path
+      - name: Link published images
+        run: |
+          for image in pioreactor_leader_worker.zip pioreactor_leader.zip; do
+            echo "[$image]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$PIOREACTOR_VERSION/$image)" >> "$GITHUB_STEP_SUMMARY"
+          done
 
-        build_dir = Path("build")
-        release_tag = os.environ["RELEASE_TAG"]
-
-        def read_checksum(filename: str) -> str:
-            return (build_dir / filename).read_text().split()[0]
-
-        def asset_entry(base_name: str, zip_name: str, extract_size: str) -> dict:
-            zip_path = build_dir / zip_name
-            return {
-                "name": zip_name,
-                "browser_download_url": f"https://github.com/Pioreactor/CustoPiZer/releases/download/{release_tag}/{zip_name}",
-                "size": zip_path.stat().st_size,
-                "extract_size": int(extract_size),
-                "extract_sha256": read_checksum(f"{base_name}.sha256"),
-            }
-
-        manifest = {
-            "tag_name": release_tag,
-            "name": os.environ["RELEASE_NAME"],
-            "published_at": os.environ["RELEASE_PUBLISHED_AT"],
-            "draft": False,
-            "prerelease": "rc" in release_tag,
-            "assets": [
-                asset_entry(
-                    os.environ["IMAGE_LEADER_WORKER"],
-                    os.environ["IMAGE_LEADER_WORKER_ZIP"],
-                    os.environ["IMAGE_LEADER_WORKER_SIZE"],
-                ),
-                asset_entry(
-                    os.environ["IMAGE_LEADER"],
-                    os.environ["IMAGE_LEADER_ZIP"],
-                    os.environ["IMAGE_LEADER_SIZE"],
-                ),
-            ],
-        }
-
-        (build_dir / "release-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
-        PY
-
-    - name: "🤖 Configure git identity"
-      if: github.event_name == 'repository_dispatch' || github.event.inputs.publish_release == 'true'
-      run: |
-        git config user.name "github-actions[bot]"
-        git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-    - name: "🗂 Update os_list and push metadata"
-      if: (github.event_name == 'repository_dispatch' || github.event.inputs.publish_release == 'true') && !contains(env.PIOREACTOR_VERSION, 'rc')
-      run: |
-        make update-pioreactor-os-list RELEASE_MANIFEST=build/release-manifest.json
+      - name: Update OS list and push metadata
+        if: ${{ !contains(env.PIOREACTOR_VERSION, 'rc') }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          make update-pioreactor-os-list RELEASE_MANIFEST=build/release-manifest.json

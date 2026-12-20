@@ -47,13 +47,25 @@ bash scripts/sync_pioreactor_assets.sh /root/pioreactor
 bash scripts/download_python_wheels.sh
 
 download_base_image "$ARMHF_IMAGE_URL"
-bash make_leader_worker_image.sh "$PIOREACTOR_BRANCH" "$(pwd)/config.local" 1
+# Share only this run's C-enabled wheel. The piwheels build has the same
+# filename but lacks LibYAML, so keep it out of this directory.
+wheel_dir=workspace/scripts/files/wheels/nightly
+mkdir -p "$wheel_dir"
+cleanup_pyyaml() {
+  rm -f workspace/export/pyyaml/pyyaml-*.whl "$wheel_dir"/pyyaml-*.whl
+}
+trap cleanup_pyyaml EXIT
+cleanup_pyyaml
+PYYAML_WHEEL_MODE="export" bash make_leader_worker_image.sh "$PIOREACTOR_BRANCH" "$(pwd)/config.local" 1
+mv workspace/export/pyyaml/pyyaml-*.whl "$wheel_dir/"
 sudo mv /root/CustoPiZer/workspace/pioreactor_leader_worker.img.zip "$NIGHTLY_ROOT/leader_worker/pioreactor_leader_worker_$DATE.img.zip"
 
 # bash make_leader_image.sh "$PIOREACTOR_BRANCH" "$(pwd)/config.local"
 # sudo mv /root/CustoPiZer/workspace/pioreactor_leader.img.zip "$NIGHTLY_ROOT/leader/pioreactor_leader_$DATE.img.zip"
 
-bash make_worker_image.sh "$PIOREACTOR_BRANCH" "$(pwd)/config.local"
+PYYAML_WHEEL_MODE="reuse" bash make_worker_image.sh "$PIOREACTOR_BRANCH" "$(pwd)/config.local"
+cleanup_pyyaml
+trap - EXIT
 sudo mv /root/CustoPiZer/workspace/pioreactor_worker.img.zip "$NIGHTLY_ROOT/worker/pioreactor_worker_$DATE.img.zip"
 
 

@@ -1,10 +1,10 @@
 # CustoPiZer for Pioreactor
 
-This repo contains the scripts to serially modify an original RPi image (say, from the RPi Foundation), to add Pioreactor software and files. Builds currently target Raspberry Pi OS based on Debian Trixie (ships with Python 3.13).
+This repo customizes Raspberry Pi OS Lite with Pioreactor software and files. Builds currently target Debian Trixie with Python 3.13.
 
 ### How does it work?
 
-When a new release is made in [pioreactor/pioreactor](https://github.com/Pioreactor/pioreactor), a dispatch is sent to this repo using Github Actions, including the version of Pioreactor software to use. A new workflow is kicked off that builds the images, creates a new release, and attaches the images to the release.
+Releases of [Pioreactor](https://github.com/Pioreactor/pioreactor) trigger two parallel ARMHF builds in GitHub Actions, one for leader-worker and one for leader. A single release job collects both ZIPs and their image checksums before publishing. Manual runs only publish when `publish_release` is enabled.
 
 The following url will point to a specific asset in the latest release:
 ```
@@ -14,6 +14,8 @@ https://github.com/pioreactor/custopizer/releases/latest/download/<asset_name>
 ### Nightlies
 
 Available at [nightly.pioreactor.com/](https://nightly.pioreactor.com/)
+
+The nightly host builds images sequentially. Its ARMHF leader-worker build exports a PyYAML wheel with LibYAML support for the worker build in the same run. Standalone and release ARMHF builds compile their own copy. ARM64 uses a prebuilt wheel.
 
 ### Local build
 
