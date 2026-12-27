@@ -16,6 +16,7 @@ rm -f workspace/$OUTPUT
 
 docker run --rm --privileged \
     -e PYYAML_WHEEL_MODE \
+    -e NIGHTLY_DEPS \
     -e PIO_VERSION="$PIO_VERSION" \
     -e CUSTOPIZER_GIT_COMMIT="$GIT_COMMIT" \
     -e WORKER=1 \

@@ -3,6 +3,7 @@
 # Cron runs this file from /root/CustoPiZer on nightly.pioreactor.com. Edit it here and push; don't edit it on the server.
 
 set -euxo pipefail
+export NIGHTLY_DEPS=1
 
 PIOREACTOR_BRANCH=${PIOREACTOR_BRANCH:-develop}
 CUSTOPIZER_BRANCH=${CUSTOPIZER_BRANCH:-pioreactor}
