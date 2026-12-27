@@ -17,6 +17,21 @@ Available at [nightly.pioreactor.com/](https://nightly.pioreactor.com/)
 
 The nightly host builds images sequentially. Its ARMHF leader-worker build exports a PyYAML wheel with LibYAML support for the worker build in the same run. Standalone and release ARMHF builds compile their own copy. ARM64 uses a prebuilt wheel.
 
+#### Nightly clock regression (pio-4lky)
+
+After the idle test Pi boots a new image, run `make evaluate-nightly` from the Mac over Tailscale.
+This connects through MGMT, restarts Mosquitto with its wall clock 311 days behind,
+then steps it forward to the present. The host clock and RTC stay unchanged.
+The test checks session continuity, fresh and retained `ready` responses from
+`monitor` and `mqtt_to_db_streaming`, and new MQTT errors in the Pioreactor log.
+On exit it removes the runtime override and restarts the normal broker.
+Run this separately from image publication, since it interrupts MQTT on the jig.
+
+For a broker-only check on Debian with Mosquitto and its clients installed, run
+`bash scripts/evaluate_mqtt_clock.sh --isolated`. It uses local port 11999 and
+downloads and unpacks libfaketime temporarily if needed. A second CONNACK
+indicates a disconnect even if both test messages arrived.
+
 ### Local build
 
 With Docker running:
