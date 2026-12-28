@@ -12,6 +12,8 @@ scratch/
 # CustoPiZer keeps image-owned files here, but these shared Pioreactor assets
 # should not be edited or committed from this repository.
 workspace/scripts/files/sql/
+workspace/scripts/files/bash/install-trixie-packages.sh
+workspace/scripts/files/bash/trixie-packages.sha256
 workspace/scripts/files/pioreactor/config.example.ini
 workspace/scripts/files/pioreactor/exportable_datasets/
 workspace/scripts/files/pioreactor/ui/

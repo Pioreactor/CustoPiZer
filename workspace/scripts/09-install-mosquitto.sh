@@ -11,8 +11,8 @@ install_cleanup_trap
 
 
 # All images use the same Mosquitto configuration.
-if [[ ${NIGHTLY_DEPS:-0} == 1 ]]; then
-    bash /files/bash/install-nightly-deps.sh
+if [[ -f /files/bash/install-trixie-packages.sh ]]; then
+    bash /files/bash/install-trixie-packages.sh
 else
     sudo apt-get install -y mosquitto mosquitto-clients
 fi
@@ -46,18 +46,11 @@ fi
 # Both images can lead, so both get the same broker and writer start conditions as a release update.
 if sudo -u pioreactor /opt/pioreactor/venv/bin/python -c 'import pioreactor.local_bridge'; then
     bash /files/bash/install-local-mqtt-bridge.sh
-    if [[ ${NIGHTLY_DEPS:-0} == 1 ]]; then
-        # The 2.1 unit sets User=mosquitto. Only the root-owned setup helper
-        # needs to replace the broker config and write the bridge fragment.
-        bridge_unit=/etc/systemd/system/mosquitto.service.d/30-pioreactor-local-bridge.conf
-        sed -i '/prepare-mosquitto\.py$/s|^ExecCondition=/|ExecCondition=!/|' "$bridge_unit"
-        grep -q '^ExecCondition=!/.*prepare-mosquitto\.py$' "$bridge_unit"
-    fi
 fi
 
 # Secure the listener even when the local broker is initially disabled.
 bash /files/bash/install-browser-mqtt.sh
 
-if [[ ${NIGHTLY_DEPS:-0} == 1 ]]; then
+if [[ -f /files/bash/install-trixie-packages.sh ]]; then
     mosquitto -c /etc/mosquitto/mosquitto.conf --test-config
 fi
